@@ -1943,3 +1943,235 @@
   </script>
 </body>
 </html>
+<script>
+(function () {
+  if (window.__nidalBridgeInstalled) return;
+  window.__nidalBridgeInstalled = true;
+
+  const DB_URL = "https://nidal-business-default-rtdb.firebaseio.com";
+  const FEATURES = [
+    ["pos_restaurant", "كاشير المطاعم"],
+    ["pos_supermarket", "كاشير السوبر ماركت"],
+    ["bom", "التصنيع والوصفات"],
+    ["journal", "دفتر اليومية"],
+    ["reports", "التقارير"],
+    ["year_close", "إقفال السنة"],
+    ["print_thermal", "الطباعة الحرارية"],
+    ["excel_export", "تصدير Excel"]
+  ];
+
+  let lastFlags = {};
+  let lastCustom = null;
+  let lastCustomSig = "";
+
+  const normKey = (k) => String(k || "").trim().toUpperCase().replace(/\s+/g, "-");
+
+  function getActiveKey() {
+    const inp = document.getElementById("licKeyInput");
+    return normKey(localStorage.getItem("nbm_erp_license_key") || (inp && inp.value) || "");
+  }
+
+  async function fb(path, method = "GET", body = null) {
+    const opts = { method, headers: { "Content-Type": "application/json" }, cache: "no-store" };
+    if (body !== null) opts.body = JSON.stringify(body);
+    const res = await fetch(`${DB_URL}/${String(path || "").replace(/^\/+/, "")}.json`, opts);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  function downloadJson(payload, filename) {
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 500);
+  }
+
+  function ensureUI() {
+    const bar = document.querySelector(".toolbar");
+    if (bar && !document.getElementById("nidalBridgeBar")) {
+      const wrap = document.createElement("span");
+      wrap.id = "nidalBridgeBar";
+      wrap.style.cssText = "display:inline-flex;gap:3px;flex-wrap:wrap;align-items:center;";
+      wrap.innerHTML = `
+        <button type="button" class="tool-btn" id="btnNidalExtraFeatures" style="background:#e9d5ff;">الميزات الإضافية</button>
+        <button type="button" class="tool-btn" id="btnNidalSendBackup" style="background:#bbf7d0;">إرسال نسخة للمالك</button>
+        <button type="button" class="tool-btn" id="btnNidalFetchBackup" style="background:#dbeafe;">تحميل نسخة اللابتوب</button>
+      `;
+      bar.appendChild(wrap);
+    }
+
+    if (!document.getElementById("nidalExtraModal")) {
+      const modal = document.createElement("div");
+      modal.id = "nidalExtraModal";
+      modal.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(11,22,44,.82);display:none;place-items:center;padding:14px;";
+      modal.innerHTML = `
+        <div style="width:580px;max-width:100%;background:#d4d9e1;border:2px solid #fff;outline:2px solid #0f172a;">
+          <div style="background:#1f376d;color:#fff;padding:8px 12px;font-weight:bold;display:flex;justify-content:space-between;align-items:center;">
+            <span>الميزات الإضافية والكود المخصص</span>
+            <button type="button" id="btnCloseNidalExtra" style="background:#dc2626;color:#fff;border:none;padding:2px 9px;cursor:pointer;font-weight:bold;">X</button>
+          </div>
+          <div style="padding:12px;">
+            <div id="nidalExtraFlags" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:6px;margin-bottom:10px;"></div>
+            <div id="nidalExtraCodeInfo" style="background:#fff;border:1px solid #475569;padding:8px;font-weight:bold;margin-bottom:10px;">جاري التحميل...</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="tool-btn" id="btnRefreshNidalExtra" style="background:#dbeafe;">تحديث من السحابة</button>
+              <button type="button" class="tool-btn" id="btnRerunNidalCode" style="background:#fef08a;">إعادة تشغيل الميزة المخصصة</button>
+              <button type="button" class="tool-btn" id="btnHideNidalCustomBanner" style="background:#fee2e2;">إخفاء البانر المخصص</button>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+  }
+
+  function renderFlagsBox() {
+    const box = document.getElementById("nidalExtraFlags");
+    if (!box) return;
+    box.innerHTML = FEATURES.map(([k, label]) => {
+      const on = lastFlags[k] !== false;
+      return `<div style="background:${on ? "#dcfce7" : "#fee2e2"};color:${on ? "#166534" : "#991b1b"};border:1px solid #64748b;padding:6px 8px;display:flex;justify-content:space-between;font-weight:bold;"><span>${label}</span><span>${on ? "مفعلة" : "متوقفة"}</span></div>`;
+    }).join("");
+  }
+
+  function runCustom(cf, key, force = false) {
+    const info = document.getElementById("nidalExtraCodeInfo");
+    if (!cf || !cf.enabled || !String(cf.code || "").trim()) {
+      lastCustomSig = "";
+      document.getElementById("nidalCustomBanner")?.remove();
+      if (info) info.textContent = "الكود المخصص: غير مفعل من لوحة المالك.";
+      return;
+    }
+    const sig = `${cf.updatedAt || ""}|${cf.code}`;
+    if (!force && sig === lastCustomSig) return;
+    lastCustomSig = sig;
+
+    const ctx = {
+      licenseKey: key,
+      deviceId: localStorage.getItem("nbm_erp_device_id") || "",
+      source: "accounting-bridge"
+    };
+    window.NidalCtx = ctx;
+
+    try {
+      new Function("ctx", "window.NidalCtx = ctx;\n" + cf.code)(ctx);
+      if (info) info.textContent = `الكود المخصص: مفعل (آخر تحديث: ${cf.updatedAt || "الآن"})`;
+    } catch (err) {
+      if (info) info.textContent = `خطأ في الكود المخصص: ${err.message}`;
+    }
+  }
+
+  async function syncBroadcast() {
+    try {
+      const b = await fb("broadcast", "GET");
+      const banner = document.getElementById("bcastBanner");
+      const textEl = document.getElementById("bcastText");
+      if (!banner || !textEl) return;
+      const expMs = b && b.expiresAt ? Date.parse(b.expiresAt) : 0;
+      const active = Boolean(b && b.enabled && b.message && (!expMs || expMs > Date.now()));
+      if (active) {
+        textEl.textContent = `${b.title || "إشعار"}: ${b.message}`;
+        banner.classList.add("active");
+      } else {
+        banner.classList.remove("active");
+      }
+    } catch (_) {}
+  }
+
+  async function syncBridge(forceRun = false) {
+    ensureUI();
+    await syncBroadcast();
+    const key = getActiveKey();
+    if (!key) return;
+
+    try {
+      const [flags, cf] = await Promise.all([
+        fb(`tenants/${encodeURIComponent(key)}/featureFlags`, "GET"),
+        fb(`tenants/${encodeURIComponent(key)}/customFeature`, "GET")
+      ]);
+      lastFlags = (flags && typeof flags === "object") ? flags : {};
+      lastCustom = cf || null;
+
+      document.querySelectorAll("[data-feature]").forEach((el) => {
+        const f = el.getAttribute("data-feature");
+        el.style.display = lastFlags[f] === false ? "none" : "";
+      });
+
+      renderFlagsBox();
+      runCustom(lastCustom, key, forceRun);
+    } catch (_) {}
+  }
+
+  function buildSnapshot(key, reason) {
+    let data = {};
+    try {
+      const raw = localStorage.getItem(`nbm_data_${key}`);
+      data = raw ? JSON.parse(raw) : {};
+    } catch (_) {}
+    return {
+      app: "Al-Nidal Business & Accounting Management",
+      licenseKey: key,
+      deviceId: localStorage.getItem("nbm_erp_device_id") || "",
+      reason,
+      savedAt: new Date().toISOString(),
+      data
+    };
+  }
+
+  document.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    const key = getActiveKey();
+
+    if (btn.id === "btnNidalExtraFeatures") {
+      await syncBridge(false);
+      const m = document.getElementById("nidalExtraModal");
+      if (m) m.style.display = "grid";
+    } else if (btn.id === "btnCloseNidalExtra") {
+      const m = document.getElementById("nidalExtraModal");
+      if (m) m.style.display = "none";
+    } else if (btn.id === "btnRefreshNidalExtra") {
+      await syncBridge(false);
+      alert("تم تحديث الميزات من السحابة.");
+    } else if (btn.id === "btnRerunNidalCode") {
+      runCustom(lastCustom, key, true);
+      alert("تمت إعادة تشغيل الميزة المخصصة.");
+    } else if (btn.id === "btnHideNidalCustomBanner") {
+      document.getElementById("nidalCustomBanner")?.remove();
+    } else if (btn.id === "btnNidalSendBackup") {
+      if (!key) return alert("فعّل الترخيص أولاً.");
+      try {
+        const snap = buildSnapshot(key, "manual_owner_send");
+        const stamp = Date.now();
+        await fb(`backups/${encodeURIComponent(key)}/latest`, "PUT", snap);
+        await fb(`backups/${encodeURIComponent(key)}/history/${stamp}`, "PUT", snap);
+        downloadJson(snap, `Al-Nidal-OwnerBackup-${key}-${new Date().toISOString().slice(0, 10)}.json`);
+        alert("تم إرسال النسخة الاحتياطية للمالك وحفظ نسخة JSON على جهازك.");
+      } catch (err) {
+        alert(`فشل إرسال النسخة: ${err.message}`);
+      }
+    } else if (btn.id === "btnNidalFetchBackup") {
+      if (!key) return alert("فعّل الترخيص أولاً.");
+      try {
+        const snap = await fb(`backups/${encodeURIComponent(key)}/latest`, "GET");
+        if (!snap) return alert("لا توجد نسخة محفوظة للمالك بعد.");
+        downloadJson(snap, `Owner-Latest-${key}.json`);
+        alert("تم تحميل آخر نسخة من سحابة المالك.");
+      } catch (err) {
+        alert(`فشل تحميل النسخة: ${err.message}`);
+      }
+    }
+  });
+
+  ensureUI();
+  setTimeout(() => syncBridge(false), 1200);
+  setInterval(() => syncBridge(false), 25000);
+})();
+</script>
