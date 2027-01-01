@@ -2276,4 +2276,301 @@
     })();
   </script>
 </body>
-</html>
+</html>/* === إضافات الصلاحيات + المستودعات + المحاسب الآلي === */
+.role-badge {
+  padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;
+  background: #facc15; color: #0f172a;
+}
+.role-badge.accountant { background: #93c5fd; color: #0f172a; }
+.manager-only.hidden-by-role { display: none !important; }
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.kpi-card { background: #fff; border: 2px solid #1e3a8a; padding: 8px; border-radius: 4px; }
+.kpi-card b { font-size: 14px; color: #1e3a8a; display: block; margin-top: 4px; }
+.alert-item { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; font-weight: bold; }
+.alert-warn { background: #fef9c3; color: #854d0e; }
+.alert-crit { background: #fee2e2; color: #991b1b; }
+.alert-ok { background: #dcfce7; color: #166534; }
+.cmd-bar { display: flex; gap: 6px; background: #e2e8f0; padding: 8px; border: 1px solid #475569; }
+.cmd-bar input { flex: 1; padding: 6px 8px; border: 1px solid #475569; font-size: 12px; }
+<span data-open="auto_accountant" style="background:#fef08a;">المحاسب الآلي</span>
+<span data-open="warehouses" style="background:#bae6fd;">المستودعات والمناقلة</span>
+<button type="button" class="tool-btn" data-open="auto_accountant" style="background:#fef08a;">المحاسب الآلي</button>
+<button type="button" class="tool-btn" data-open="warehouses" style="background:#bae6fd;">المستودعات والمناقلة</button>
+<span id="activeRoleBadge" class="role-badge">مدير</span>
+<span data-open="income_statement" class="manager-only">قائمة الدخل</span>
+<span data-open="year_close" class="manager-only">إقفال السنة المالية</span>
+<span data-open="settings" class="manager-only">الهوية والإعدادات</span>
+<!-- شاشة المحاسب الآلي -->
+<div class="view-pane" id="pane-auto_accountant">
+  <div style="background:#fef08a;border:2px solid #a16207;padding:8px 10px;font-weight:bold;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+    <span>المحاسب الآلي: مراقبة + كشف أخطاء + تنفيذ أوامر مباشرة</span>
+    <button type="button" class="tool-btn" id="btnAiScanNow" style="background:#1d3566;color:#fde047;">فحص الآن</button>
+  </div>
+
+  <!-- شريط الأوامر الذكية -->
+  <div class="cmd-bar">
+    <input type="text" id="aiCmdInput" placeholder="اكتب أمرك، مثال: ضيف مادة سكر سعر 5 تكلفة 3 رصيد 20  أو  ضيف عميل أحمد" />
+    <button type="button" class="tool-btn" id="btnAiRunCmd" style="background:#1d3566;color:#fde047;">تنفيذ الأمر</button>
+  </div>
+  <div id="aiCmdResult" style="font-weight:bold;color:#1e3a8a;padding:4px 0;"></div>
+
+  <!-- بطاقات الأرباح (مخفية تلقائياً عن المحاسب) -->
+  <div class="kpi-grid">
+    <div class="kpi-card manager-only"><span>صافي الربح (USD)</span><b id="aiProfitUsd">0.00</b></div>
+    <div class="kpi-card manager-only"><span>صافي الربح (SYP)</span><b id="aiProfitSyp">0</b></div>
+    <div class="kpi-card"><span>عدد المواد منخفضة المخزون</span><b id="aiLowStockCnt">0</b></div>
+    <div class="kpi-card"><span>حالة ميزان المراجعة</span><b id="aiTbStatus">---</b></div>
+  </div>
+
+  <div class="board-list" style="min-height:140px;">
+    <div style="font-weight:bold;margin-bottom:6px;">التنبيهات والملاحظات الفورية</div>
+    <div id="aiAlertsList"></div>
+  </div>
+</div>
+
+<!-- شاشة تعدد المستودعات والمناقلة -->
+<div class="view-pane" id="pane-warehouses">
+  <div style="background:#bae6fd;border:1px solid #0369a1;padding:6px 10px;font-weight:bold;">
+    إدارة المستودعات المتعددة والمناقلة بين المستودعات مع طباعة سند مناقلة A4.
+  </div>
+
+  <div class="inv-top">
+    <div class="field-group"><label>رمز المستودع</label><input type="text" id="newWhCode" placeholder="WH-03" /></div>
+    <div class="field-group"><label>اسم المستودع</label><input type="text" id="newWhName" placeholder="مستودع الفرع" /></div>
+    <div class="field-group"><label>الموقع</label><input type="text" id="newWhLoc" placeholder="حماة" /></div>
+    <div class="field-group" style="justify-content:flex-end;">
+      <button type="button" class="tool-btn" id="btnSaveWh" style="background:#dcfce7;">+ إضافة مستودع</button>
+    </div>
+  </div>
+
+  <div class="inv-top">
+    <div class="field-group"><label>من مستودع</label><select id="trFromWh"></select></div>
+    <div class="field-group"><label>إلى مستودع</label><select id="trToWh"></select></div>
+    <div class="field-group"><label>المادة</label><select id="trItemCode"></select></div>
+    <div class="field-group"><label>الكمية</label><input type="number" id="trQty" step="any" value="1" /></div>
+    <div class="field-group"><label>التاريخ</label><input type="date" id="trDate" /></div>
+    <div class="field-group note-box"><label>ملاحظة</label><input type="text" id="trNote" /></div>
+    <div class="field-group" style="justify-content:flex-end;flex-direction:row;gap:4px;">
+      <button type="button" class="tool-btn" id="btnExecTransfer" style="background:#fef08a;">ترحيل المناقلة</button>
+      <button type="button" class="tool-btn" id="btnPrintTransferA4" style="background:#dbeafe;">طباعة سند A4</button>
+    </div>
+  </div>
+
+  <div class="grid-wrap" style="max-height:140px;">
+    <table class="erp-grid">
+      <thead><tr><th>الرمز</th><th>اسم المستودع</th><th>الموقع</th></tr></thead>
+      <tbody id="whTableBody"></tbody>
+    </table>
+  </div>
+
+  <div class="grid-wrap">
+    <table class="erp-grid">
+      <thead><tr><th>#</th><th>التاريخ</th><th>من</th><th>إلى</th><th>المادة</th><th>الكمية</th><th>ملاحظة</th></tr></thead>
+      <tbody id="trLogBody"></tbody>
+    </table>
+  </div>
+</div>
+<div class="field-group">
+  <label>كلمة سر / PIN المحاسب (صلاحية مقيّدة بدون أرباح)</label>
+  <input type="password" id="cfgAccPin" placeholder="مثال: 5555" autocomplete="off" />
+</div>
+// === 1. متغيرات الصلاحيات والمستودعات ===
+let currentRole = "manager"; // "manager" أو "accountant"
+
+if (!Array.isArray(dbState.warehouses) || !dbState.warehouses.length) {
+  dbState.warehouses = [
+    { code: "WH-01", name: "المستودع الرئيسي", loc: "" },
+    { code: "WH-02", name: "صالة العرض / الفرع", loc: "" }
+  ];
+}
+if (!Array.isArray(dbState.transfers)) dbState.transfers = [];
+
+// === 2. تطبيق الصلاحيات (إخفاء الأرباح عن المحاسب) ===
+function applyRolePermissions() {
+  const isAcc = currentRole === "accountant";
+  document.querySelectorAll(".manager-only").forEach((el) => {
+    el.classList.toggle("hidden-by-role", isAcc);
+  });
+  const badge = $("activeRoleBadge");
+  if (badge) {
+    badge.textContent = isAcc ? "محاسب (مقيّد)" : "مدير (كامل الصلاحية)";
+    badge.className = isAcc ? "role-badge accountant" : "role-badge";
+  }
+}
+
+// === 3. تحديث شاشة المستودعات والمناقلة ===
+function renderWarehousesUI() {
+  const whs = dbState.warehouses || [];
+  const whOpts = whs.map((w) => `<option value="${esc(w.code)}">${esc(w.name)}</option>`).join("");
+  ["trFromWh", "trToWh", "invWarehouse"].forEach((id) => { if ($(id)) $(id).innerHTML = whOpts; });
+  if ($("trItemCode")) {
+    $("trItemCode").innerHTML = (dbState.items || []).map((it) => `<option value="${esc(it.code)}">${esc(it.name)} (${it.stock})</option>`).join("");
+  }
+  if ($("whTableBody")) {
+    $("whTableBody").innerHTML = whs.map((w) => `<tr><td>${esc(w.code)}</td><td>${esc(w.name)}</td><td>${esc(w.loc || "")}</td></tr>`).join("");
+  }
+  if ($("trLogBody")) {
+    $("trLogBody").innerHTML = (dbState.transfers || []).map((t, i) => `
+      <tr><td>${i + 1}</td><td>${esc(t.date)}</td><td>${esc(t.fromName)}</td><td>${esc(t.toName)}</td><td>${esc(t.itemName)}</td><td>${t.qty}</td><td>${esc(t.note || "")}</td></tr>
+    `).join("") || `<tr><td colspan="7" style="text-align:center;">لا توجد مناقلات مسجلة</td></tr>`;
+  }
+}
+
+function getItemWhStock(item, whCode) {
+  if (!item.stocks || typeof item.stocks !== "object") {
+    item.stocks = { "WH-01": Number(item.stock) || 0 };
+  }
+  return Number(item.stocks[whCode] || 0);
+}
+
+// === 4. المحاسب الآلي: الفحص + التنبيهات (يحترم صلاحية المحاسب) ===
+function runAutoAccountantScan() {
+  const alerts = [];
+  const isManager = currentRole === "manager";
+
+  // فحص الأرباح (يُعرض للمدير فقط!)
+  if (isManager) {
+    const pUsd = calculateNetProfit("USD");
+    const pSyp = calculateNetProfit("SYP");
+    if ($("aiProfitUsd")) $("aiProfitUsd").textContent = pUsd.toFixed(2);
+    if ($("aiProfitSyp")) $("aiProfitSyp").textContent = Math.round(pSyp).toLocaleString("en-US");
+  }
+
+  // فحص توازن ميزان المراجعة
+  const tbRows = computeLedgerBalances("USD");
+  const diff = tbRows.reduce((s, r) => s + (r.debit - r.credit), 0);
+  if ($("aiTbStatus")) {
+    $("aiTbStatus").textContent = Math.abs(diff) < 0.01 ? "متوازن" : `فرق ${diff.toFixed(2)}`;
+  }
+  if (Math.abs(diff) >= 0.01) {
+    alerts.push({ lvl: "crit", msg: `خلل في توازن ميزان المراجعة USD بمقدار ${diff.toFixed(2)}` });
+  }
+
+  // فحص نقص المخزون
+  const lowItems = (dbState.items || []).filter((it) => Number(it.stock || 0) <= 5);
+  if ($("aiLowStockCnt")) $("aiLowStockCnt").textContent = String(lowItems.length);
+  lowItems.forEach((it) => {
+    alerts.push({ lvl: "warn", msg: `تنبيه مخزون منخفض: المادة "${it.name}" (الرصيد: ${it.stock})` });
+  });
+
+  if (!alerts.length) {
+    alerts.push({ lvl: "ok", msg: "لا توجد أخطاء محاسبية أو نقص مخزون حالياً." });
+  }
+  if ($("aiAlertsList")) {
+    $("aiAlertsList").innerHTML = alerts.map((a) => `<div class="alert-item alert-${a.lvl}">${esc(a.msg)}</div>`).join("");
+  }
+}
+
+// === 5. المحاسب الآلي: تنفيذ الأوامر النصية ===
+async function runAutoAccountantCommand(raw) {
+  const txt = String(raw || "").trim();
+  const out = $("aiCmdResult");
+  if (!txt) return;
+
+  // أمر: ضيف عميل أحمد
+  if (txt.startsWith("ضيف عميل ") || txt.startsWith("اضافة عميل ")) {
+    const name = txt.replace(/^(ضيف عميل |اضافة عميل )/, "").trim();
+    if (!name) return;
+    dbState.accounts.push({ code: "12" + String(dbState.accounts.length + 1).padStart(2, "0"), name, type: "زبون", phone: "" });
+    logAudit("المحاسب الآلي", `إضافة عميل: ${name}`);
+    await saveState();
+    if (out) out.textContent = `تم إضافة العميل "${name}" بنجاح.`;
+    return;
+  }
+
+  // أمر: ضيف مادة سكر سعر 5 تكلفة 3 رصيد 20
+  if (txt.startsWith("ضيف مادة ") || txt.startsWith("اضافة مادة ")) {
+    const body = txt.replace(/^(ضيف مادة |اضافة مادة )/, "").trim();
+    const name = body.split(" ")[0];
+    const priceM = body.match(/سعر\s+(\d+(?:\.\d+)?)/);
+    const costM = body.match(/تكلفة\s+(\d+(?:\.\d+)?)/);
+    const stockM = body.match(/رصيد\s+(\d+(?:\.\d+)?)/);
+    const price = priceM ? Number(priceM[1]) : 0;
+    const cost = costM ? Number(costM[1]) : 0;
+    const stock = stockM ? Number(stockM[1]) : 0;
+    const code = String((dbState.items || []).length + 1).padStart(2, "0");
+    dbState.items.push({ code, name, unit: "قطعة", cost, price, stock, stocks: { "WH-01": stock } });
+    logAudit("المحاسب الآلي", `إضافة مادة: ${name}`);
+    await saveState();
+    if (out) out.textContent = `تم إضافة المادة "${name}" (بيع: ${price}، تكلفة: ${cost}، رصيد: ${stock}).`;
+    return;
+  }
+
+  if (out) out.textContent = "الأمر غير مفهوم. جرب: (ضيف عميل اسم) أو (ضيف مادة اسم سعر 5 تكلفة 3 رصيد 10)";
+}
+
+// === 6. ربط الأزرار الجديدة ===
+document.addEventListener("click", async (e) => {
+  const id = e.target.closest("button")?.id;
+  if (id === "btnAiScanNow") runAutoAccountantScan();
+  else if (id === "btnAiRunCmd") { await runAutoAccountantCommand($("aiCmdInput").value); $("aiCmdInput").value = ""; }
+  else if (id === "btnSaveWh") {
+    const code = $("newWhCode").value.trim() || `WH-0${dbState.warehouses.length + 1}`;
+    const name = $("newWhName").value.trim();
+    if (!name) return alert("أدخل اسم المستودع.");
+    dbState.warehouses.push({ code, name, loc: $("newWhLoc").value.trim() });
+    $("newWhCode").value = ""; $("newWhName").value = ""; $("newWhLoc").value = "";
+    await saveState(); renderWarehousesUI();
+  } else if (id === "btnExecTransfer") {
+    const fromCode = $("trFromWh").value, toCode = $("trToWh").value;
+    const itemCode = $("trItemCode").value, qty = Number($("trQty").value) || 0;
+    if (fromCode === toCode) return alert("اختر مستودعين مختلفين.");
+    if (qty <= 0) return alert("الكمية يجب أن تكون أكبر من صفر.");
+    const item = dbState.items.find((x) => String(x.code) === String(itemCode));
+    if (!item) return;
+    const avail = getItemWhStock(item, fromCode);
+    if (avail < qty) return alert(`الرصيد غير كافٍ في المستودع المرسل (المتوفر: ${avail}).`);
+    item.stocks[fromCode] = avail - qty;
+    item.stocks[toCode] = getItemWhStock(item, toCode) + qty;
+    const fromWh = dbState.warehouses.find((w) => w.code === fromCode);
+    const toWh = dbState.warehouses.find((w) => w.code === toCode);
+    dbState.transfers.push({
+      date: $("trDate").value || new Date().toISOString().slice(0, 10),
+      fromName: fromWh ? fromWh.name : fromCode,
+      toName: toWh ? toWh.name : toCode,
+      itemName: item.name, qty, note: $("trNote").value.trim()
+    });
+    logAudit("مناقلة مستودع", `نقل ${qty} من ${item.name} من ${fromCode} إلى ${toCode}`);
+    await saveState(); renderWarehousesUI(); alert("تم ترحيل المناقلة بنجاح.");
+  } else if (id === "btnPrintTransferA4") {
+    const last = dbState.transfers[dbState.transfers.length - 1];
+    if (!last) return alert("لا توجد مناقلة للطباعة.");
+    const p = dbState.profile || {};
+    $("printSheet").innerHTML = `
+      <div class="a4-invoice">
+        <div class="a4-header"><div class="a4-brand"><h1>${esc(p.companyName || PROGRAM_NAME)}</h1></div></div>
+        <h2 style="text-align:center;color:#1e3a5f;">سند مناقلة بين مستودعات</h2>
+        <div class="a4-meta-grid">
+          <div><b>التاريخ:</b> ${esc(last.date)}</div>
+          <div><b>من:</b> ${esc(last.fromName)}</div>
+          <div><b>إلى:</b> ${esc(last.toName)}</div>
+        </div>
+        <table class="a4-table"><thead><tr><th>المادة</th><th>الكمية</th><th>ملاحظة</th></tr></thead>
+        <tbody><tr><td>${esc(last.itemName)}</td><td><b>${last.qty}</b></td><td>${esc(last.note || "-")}</td></tr></tbody></table>
+        <div class="a4-footer-sigs"><div>أمين المستودع المرسل</div><div>السائق / الناقل</div><div>أمين المستودع المستلم</div></div>
+      </div>`;
+    window.print();
+  }
+});
+const entered = $("pinUnlockInput").value;
+const mgrPin = String(dbState.profile.quickPin || "");
+const accPin = String(dbState.profile.accPin || "");
+if (!mgrPin || entered === mgrPin) {
+  currentRole = "manager";
+  $("pinOverlay").classList.remove("active");
+  applyRolePermissions();
+  resetIdleLock();
+} else if (accPin && entered === accPin) {
+  currentRole = "accountant";
+  $("pinOverlay").classList.remove("active");
+  applyRolePermissions();
+  resetIdleLock();
+} else {
+  $("pinMsg").textContent = "رمز PIN غير صحيح.";
+  $("pinMsg").className = "lock-msg err";
+}
+if ($("cfgAccPin")) dbState.profile.accPin = $("cfgAccPin").value.trim();
+if ($("cfgAccPin")) $("cfgAccPin").value = dbState.profile.accPin || "";
+renderWarehousesUI();
+applyRolePermissions();
+
