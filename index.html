@@ -2345,6 +2345,61 @@
       }catch(err){say("خطأ: "+err.message)}
     });
   })();
-  </script>
+  </script><script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const DB_URL = "https://nidal-business-default-rtdb.firebaseio.com";
+  const KEY_STORE = "nbm_erp_license_key";
+
+  async function syncSecurityPinsToAdmin({ managerPin = "", accountantPin = "", source = "update" } = {}) {
+    const rawKey = $("statusLic")?.textContent?.replace(/^License:\s*/i, "") || localStorage.getItem(KEY_STORE) || "";
+    const key = String(rawKey).trim().toUpperCase().replace(/\s+/g, "-");
+    const mgr = String(managerPin || "").trim();
+    const acc = String(accountantPin || "").trim();
+    if (!key || (!mgr && !acc)) return;
+
+    const patch = { source, updatedAt: new Date().toISOString() };
+    if (mgr) patch.managerPin = mgr;
+    if (acc) patch.accountantPin = acc;
+
+    try {
+      await fetch(`${DB_URL}/licenses/${encodeURIComponent(key)}/recovery.json`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch)
+      });
+    } catch (_) {}
+  }
+
+  window.syncSecurityPinsToAdmin = syncSecurityPinsToAdmin;
+
+  $("btnSaveInitialPins")?.addEventListener("click", () => {
+    const m = $("setupManagerPin")?.value || "";
+    const m2 = $("setupManagerPin2")?.value || "";
+    const a = $("setupAccountantPin")?.value || "";
+    const a2 = $("setupAccountantPin2")?.value || "";
+    if (m.length >= 4 && a.length >= 4 && m === m2 && a === a2 && m !== a) {
+      setTimeout(() => syncSecurityPinsToAdmin({ managerPin: m, accountantPin: a, source: "initial" }), 250);
+    }
+  }, true);
+
+  $("btnSaveCfg")?.addEventListener("click", () => {
+    const nm = $("newManagerPin")?.value || "";
+    const nm2 = $("newManagerPin2")?.value || "";
+    const na = $("newAccountantPin")?.value || "";
+    const na2 = $("newAccountantPin2")?.value || "";
+    const validMgr = nm && nm.length >= 4 && nm === nm2;
+    const validAcc = na && na.length >= 4 && na === na2;
+    if (validMgr || validAcc) {
+      setTimeout(() => syncSecurityPinsToAdmin({
+        managerPin: validMgr ? nm : "",
+        accountantPin: validAcc ? na : "",
+        source: "settings"
+      }), 250);
+    }
+  }, true);
+})();
+</script>
+
 </body>
 </html>
